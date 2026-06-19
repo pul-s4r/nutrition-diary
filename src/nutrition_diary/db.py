@@ -3,7 +3,7 @@ from __future__ import annotations
 import sqlite3
 from pathlib import Path
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def connect(db_path: Path) -> sqlite3.Connection:
@@ -31,16 +31,19 @@ def migrate(conn: sqlite3.Connection) -> None:
         return
 
     current = int(row["version"])
-    if current == SCHEMA_VERSION:
-        return
-    if current == 1:
-        _migrate_v1_to_v2(conn)
-        return
-
-    raise RuntimeError(
-        f"Unsupported schema version {current}; expected {SCHEMA_VERSION}. "
-        "Implement migrations before continuing."
-    )
+    while current < SCHEMA_VERSION:
+        if current == 1:
+            _migrate_v1_to_v2(conn)
+            current = 2
+            continue
+        if current == 2:
+            _migrate_v2_to_v3(conn)
+            current = 3
+            continue
+        raise RuntimeError(
+            f"Unsupported schema version {current}; expected {SCHEMA_VERSION}. "
+            "Implement migrations before continuing."
+        )
 
 
 def _meal_cluster_column_names(conn: sqlite3.Connection) -> set[str]:
@@ -54,6 +57,20 @@ def _migrate_v1_to_v2(conn: sqlite3.Connection) -> None:
         conn.execute("ALTER TABLE meal_clusters ADD COLUMN earliest_taken_at TEXT")
     if "latest_taken_at" not in cols:
         conn.execute("ALTER TABLE meal_clusters ADD COLUMN latest_taken_at TEXT")
+    conn.execute("UPDATE schema_version SET version = ?", (2,))
+    conn.commit()
+
+
+def _migrate_v2_to_v3(conn: sqlite3.Connection) -> None:
+    cols = {str(r[1]) for r in conn.execute("PRAGMA table_info(diary_entries)").fetchall()}
+    if "review_flags_json" not in cols:
+        conn.execute("ALTER TABLE diary_entries ADD COLUMN review_flags_json TEXT")
+    if "review_reason" not in cols:
+        conn.execute("ALTER TABLE diary_entries ADD COLUMN review_reason TEXT")
+    if "source_photos_json" not in cols:
+        conn.execute("ALTER TABLE diary_entries ADD COLUMN source_photos_json TEXT")
+    if "notes" not in cols:
+        conn.execute("ALTER TABLE diary_entries ADD COLUMN notes TEXT DEFAULT ''")
     conn.execute("UPDATE schema_version SET version = ?", (SCHEMA_VERSION,))
     conn.commit()
 
@@ -185,7 +202,11 @@ def _create_schema_v2(conn: sqlite3.Connection) -> None:
           items_json        TEXT NOT NULL,
           overall_confidence REAL,
           source_cluster_id TEXT NOT NULL REFERENCES meal_clusters(cluster_id) ON DELETE CASCADE,
-          approved          INTEGER NOT NULL DEFAULT 1
+          approved          INTEGER NOT NULL DEFAULT 0,
+          review_flags_json TEXT,
+          review_reason     TEXT,
+          source_photos_json TEXT,
+          notes             TEXT DEFAULT ''
         )
         """
     )

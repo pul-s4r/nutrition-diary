@@ -81,7 +81,9 @@ def _scaled_macros(res: GroundingResult, serving_size_g: float) -> dict[str, flo
 
 @sleep_and_retry
 @limits(calls=900, period=3600)
-def _limited_post(url: str, *, params: dict[str, str], json_body: dict, timeout: int = 60) -> requests.Response:
+def _limited_post(
+    url: str, *, params: dict[str, str], json_body: dict, timeout: int = 60
+) -> requests.Response:
     return requests.post(url, params=params, json=json_body, timeout=timeout)
 
 

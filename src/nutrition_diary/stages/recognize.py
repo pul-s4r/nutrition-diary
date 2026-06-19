@@ -11,6 +11,7 @@ from nutrition_diary.recognition.base import FoodRecognizer
 from nutrition_diary.recognition.bedrock import BedrockRecognizer
 from nutrition_diary.recognition.mock import MockRecognizer
 from nutrition_diary.stages.base import Stage, StageContext, StageScope
+from nutrition_diary.stages.scope import photo_hashes_in_scope
 
 
 def _bedrock_cost_estimate(settings: Settings, tin: int | None, tout: int | None) -> float | None:
@@ -39,12 +40,7 @@ class RecognizeStage(Stage):
         )
 
     def select_work(self, ctx: StageContext, scope: StageScope) -> Iterable[str]:
-        if scope.photo_hashes:
-            yield from scope.photo_hashes
-            return
-        rows = ctx.db.execute("SELECT photo_hash FROM photos").fetchall()
-        for r in rows:
-            yield str(r["photo_hash"])
+        yield from photo_hashes_in_scope(ctx, scope)
 
     def run_one(self, ctx: StageContext, item_key: str) -> dict | None:
         row = ctx.db.execute(

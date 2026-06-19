@@ -19,7 +19,17 @@ def test_positive_hit_within_ttl(tmp_path) -> None:
         matched_name="Chicken, roasted",
         match_confidence=0.9,
         data_type="Foundation",
-        nutrients_json=json.dumps({"calories_per_100g": 200.0, "fat_per_100g": 10.0, "carbs_per_100g": 0.0, "protein_per_100g": 25.0, "fiber_per_100g": 0.0, "sugar_per_100g": 0.0, "sodium_per_100g": 50.0}),
+        nutrients_json=json.dumps(
+            {
+                "calories_per_100g": 200.0,
+                "fat_per_100g": 10.0,
+                "carbs_per_100g": 0.0,
+                "protein_per_100g": 25.0,
+                "fiber_per_100g": 0.0,
+                "sugar_per_100g": 0.0,
+                "sodium_per_100g": 50.0,
+            }
+        ),
         now_ts=now,
         ttl_seconds=86400 * 90,
     )

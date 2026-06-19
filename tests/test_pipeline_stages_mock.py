@@ -20,6 +20,7 @@ from nutrition_diary.stages import (
     UploadStage,
     run_stage,
 )
+from tests.conftest import FakeGrounder
 
 
 def test_end_to_end_mock(tmp_path: Path) -> None:
@@ -34,6 +35,7 @@ def test_end_to_end_mock(tmp_path: Path) -> None:
         exports_dir=tmp_path / "data" / "exports",
         stages_dump_dir=tmp_path / "data" / "stages",
         recognizer="mock",
+        usda_api_key="test-key",
     )
 
     db = connect(settings.db_path)
@@ -45,8 +47,12 @@ def test_end_to_end_mock(tmp_path: Path) -> None:
     run_stage(MetadataStage(), ctx, scope)
     run_stage(ClusterStage(), ctx, scope)
     run_stage(RecognizeStage(), ctx, scope)
-    run_stage(GroundStage(), ctx, scope)
+    run_stage(GroundStage(grounder=FakeGrounder()), ctx, scope)
     run_stage(AssembleStage(), ctx, scope)
+
+    approved = db.execute("SELECT COUNT(*) AS n FROM diary_entries WHERE approved=1").fetchone()
+    assert int(approved["n"]) >= 1
+
     run_stage(ExportStage(target="csv"), ctx, scope)
 
     export_files = list(settings.exports_dir.glob("*.jsonl"))

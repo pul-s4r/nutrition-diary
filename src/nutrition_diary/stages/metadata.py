@@ -7,6 +7,7 @@ from typing import Iterable
 
 from nutrition_diary.pipeline.metadata import extract_exif, parse_datetime_original
 from nutrition_diary.stages.base import Stage, StageContext, StageScope
+from nutrition_diary.stages.scope import photo_hashes_in_scope
 
 
 @dataclass(frozen=True)
@@ -14,27 +15,7 @@ class MetadataStage(Stage):
     name: str = "metadata"
 
     def select_work(self, ctx: StageContext, scope: StageScope) -> Iterable[str]:
-        if scope.photo_hashes:
-            yield from scope.photo_hashes
-            return
-
-        if scope.since_date:
-            rows = ctx.db.execute(
-                """
-                SELECT p.photo_hash
-                FROM photos p
-                LEFT JOIN photo_metadata m ON m.photo_hash = p.photo_hash
-                WHERE substr(p.discovered_at, 1, 0) IS NULL OR 1=1
-                """,
-            ).fetchall()
-            # v1: the scope filter is applied in CLI by selecting photos by mtime; keep simple here.
-            for r in rows:
-                yield str(r["photo_hash"])
-            return
-
-        rows = ctx.db.execute("SELECT photo_hash FROM photos").fetchall()
-        for r in rows:
-            yield str(r["photo_hash"])
+        yield from photo_hashes_in_scope(ctx, scope)
 
     def run_one(self, ctx: StageContext, item_key: str) -> dict | None:
         row = ctx.db.execute(

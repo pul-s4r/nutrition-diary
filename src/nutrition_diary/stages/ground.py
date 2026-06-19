@@ -8,6 +8,7 @@ from typing import Iterable
 from nutrition_diary.grounding.base import GroundingResult, NutritionGrounder
 from nutrition_diary.grounding.usda import UsdaGrounder
 from nutrition_diary.stages.base import Stage, StageContext, StageScope
+from nutrition_diary.stages.scope import photo_hashes_in_scope
 
 
 def _per_100g_dict(gr: GroundingResult) -> dict:
@@ -28,12 +29,12 @@ class GroundStage(Stage):
     grounder: NutritionGrounder | None = None
 
     def select_work(self, ctx: StageContext, scope: StageScope) -> Iterable[str]:
-        if scope.photo_hashes:
-            yield from scope.photo_hashes
-            return
+        scoped = set(photo_hashes_in_scope(ctx, scope))
         rows = ctx.db.execute("SELECT photo_hash FROM llm_results").fetchall()
         for r in rows:
-            yield str(r["photo_hash"])
+            ph = str(r["photo_hash"])
+            if ph in scoped:
+                yield ph
 
     def _write_empty(self, ctx: StageContext, item_key: str, now: int) -> None:
         ctx.db.execute(

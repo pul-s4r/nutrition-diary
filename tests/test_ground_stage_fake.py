@@ -42,13 +42,26 @@ def test_ground_stage_writes_results(tmp_path) -> None:
         INSERT INTO llm_results(photo_hash, model_id, raw_json, identification_json, confidence, created_at)
         VALUES (?, 'm', '{}', ?, 0.9, 1)
         """,
-        (ph, json.dumps({"name": "oatmeal", "serving_size_g": 100.0, "serving_unit": "g", "serving_description": "bowl", "confidence": 0.9})),
+        (
+            ph,
+            json.dumps(
+                {
+                    "name": "oatmeal",
+                    "serving_size_g": 100.0,
+                    "serving_unit": "g",
+                    "serving_description": "bowl",
+                    "confidence": 0.9,
+                }
+            ),
+        ),
     )
     conn.commit()
 
     ctx = StageContext(db=conn, settings=settings)
     run_stage(GroundStage(grounder=_FakeGrounder()), ctx, StageScope(photo_hashes=[ph]))
-    row = conn.execute("SELECT source, fdc_id, scaled_json FROM grounding_results WHERE photo_hash=?", (ph,)).fetchone()
+    row = conn.execute(
+        "SELECT source, fdc_id, scaled_json FROM grounding_results WHERE photo_hash=?", (ph,)
+    ).fetchone()
     assert row is not None
     assert str(row["source"]) == "usda_fdc"
     assert str(row["fdc_id"]) == "fdc-1"

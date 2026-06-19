@@ -4,8 +4,10 @@ import json
 from dataclasses import dataclass
 from typing import Iterable
 
+from nutrition_diary.review.validation import evaluate_entry_review
 from nutrition_diary.schema.entry import DiaryEntry, FoodItem
 from nutrition_diary.stages.base import Stage, StageContext, StageScope
+from nutrition_diary.stages.scope import cluster_ids_in_scope
 
 
 @dataclass(frozen=True)
@@ -13,12 +15,7 @@ class AssembleStage(Stage):
     name: str = "assemble"
 
     def select_work(self, ctx: StageContext, scope: StageScope) -> Iterable[str]:
-        if scope.cluster_id:
-            yield scope.cluster_id
-            return
-        rows = ctx.db.execute("SELECT cluster_id FROM meal_clusters").fetchall()
-        for r in rows:
-            yield str(r["cluster_id"])
+        yield from cluster_ids_in_scope(ctx, scope)
 
     def run_one(self, ctx: StageContext, item_key: str) -> dict | None:
         cluster = ctx.db.execute(
@@ -45,12 +42,13 @@ class AssembleStage(Stage):
         items: list[FoodItem] = []
         source_photos: list[str] = []
         entry_conf = 1.0
+        had_not_food = False
 
         for r in photos:
             source_photos.append(str(r["source_ref"]))
             ident_json = r["identification_json"]
             if ident_json is None:
-                # Not food or not recognized; skip item but lower confidence.
+                had_not_food = True
                 entry_conf = min(entry_conf, 0.0)
                 continue
 
@@ -105,16 +103,31 @@ class AssembleStage(Stage):
             overall_confidence=0.0 if entry_conf == 1.0 and not items else float(entry_conf),
         )
 
+        review = evaluate_entry_review(
+            entry,
+            settings=ctx.settings,
+            had_not_food_photos=had_not_food,
+        )
+        approved = 1 if review.approved else 0
+        review_reason = "; ".join(review.reasons) if review.reasons else None
+
         ctx.db.execute(
             """
-            INSERT INTO diary_entries(entry_id, date, meal_type, items_json, overall_confidence, source_cluster_id, approved)
-            VALUES (?, ?, ?, ?, ?, ?, 1)
+            INSERT INTO diary_entries(
+              entry_id, date, meal_type, items_json, overall_confidence, source_cluster_id,
+              approved, review_flags_json, review_reason, source_photos_json
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(entry_id) DO UPDATE SET
               date=excluded.date,
               meal_type=excluded.meal_type,
               items_json=excluded.items_json,
               overall_confidence=excluded.overall_confidence,
-              source_cluster_id=excluded.source_cluster_id
+              source_cluster_id=excluded.source_cluster_id,
+              approved=excluded.approved,
+              review_flags_json=excluded.review_flags_json,
+              review_reason=excluded.review_reason,
+              source_photos_json=excluded.source_photos_json
             """,
             (
                 entry.entry_id,
@@ -123,6 +136,14 @@ class AssembleStage(Stage):
                 json.dumps([i.to_dict() for i in entry.items], sort_keys=True),
                 entry.overall_confidence,
                 item_key,
+                approved,
+                json.dumps(review.flags, sort_keys=True),
+                review_reason,
+                json.dumps(source_photos, sort_keys=True),
             ),
         )
-        return entry.to_dict()
+        result = entry.to_dict()
+        result["approved"] = bool(approved)
+        result["review_flags"] = review.flags
+        result["review_reason"] = review_reason
+        return result

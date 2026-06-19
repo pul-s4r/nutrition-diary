@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import io
 from pathlib import Path
 
 from PIL import Image
@@ -72,7 +71,10 @@ def test_recognize_stage_persists_tokens_and_cost(tmp_path: Path) -> None:
     ctx = StageContext(db=db, settings=settings)
     run_stage(RecognizeStage(recognizer=_FakeBedrockLike()), ctx, StageScope(photo_hashes=[ph]))
 
-    row = db.execute("SELECT model_id, tokens_in, tokens_out, cost_est FROM llm_results WHERE photo_hash=?", (ph,)).fetchone()
+    row = db.execute(
+        "SELECT model_id, tokens_in, tokens_out, cost_est FROM llm_results WHERE photo_hash=?",
+        (ph,),
+    ).fetchone()
     assert row is not None
     assert str(row["model_id"]) == "us.test-model-v1:0"
     assert int(row["tokens_in"]) == 100

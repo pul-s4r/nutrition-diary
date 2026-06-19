@@ -115,7 +115,9 @@ class BedrockRecognizer:
         from langchain_aws import ChatBedrockConverse
         from langchain_core.prompts import ChatPromptTemplate
 
-        system = FOOD_ANALYSIS_SIMPLIFIED_SYSTEM if simplified_system else FOOD_ANALYSIS_SYSTEM_PROMPT
+        system = (
+            FOOD_ANALYSIS_SIMPLIFIED_SYSTEM if simplified_system else FOOD_ANALYSIS_SYSTEM_PROMPT
+        )
         prompt = ChatPromptTemplate.from_messages(
             [
                 ("system", "{system}"),
