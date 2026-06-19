@@ -45,3 +45,17 @@ class Settings(BaseSettings):
     mfp_mode: Literal["csv", "live"] = Field(default="csv")
     mfp_cookie_path: Path | None = Field(default=None)
     mfp_csv_dir: Path = Field(default=Path("data/mfp_imports"))
+
+    # Google Drive (optional `pip install nutrition-diary[gdrive]`)
+    gdrive_credentials_path: Path | None = Field(default=None)
+    gdrive_token_path: Path = Field(default=Path("data/gdrive_token.json"))
+    gdrive_scopes: list[str] = Field(
+        default_factory=lambda: ["https://www.googleapis.com/auth/drive.readonly"],
+    )
+    gdrive_staging_dir: Path = Field(default=Path("data/gdrive_staging"))
+
+    # Review gate
+    review_confidence_threshold: float = Field(default=0.65)
+    review_max_item_calories: float = Field(default=2000.0)
+    review_max_meal_calories: float = Field(default=4000.0)
+    review_macro_calorie_tolerance: float = Field(default=0.20)
