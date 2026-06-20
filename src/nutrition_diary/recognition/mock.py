@@ -18,7 +18,6 @@ class MockRecognizer:
             serving_size_g=450.0,
             serving_unit="g",
             serving_description="1 dinner plate",
-            confidence=0.5,
+            confidence=0.8,
         )
         return LLMFoodAnalysisResult(identification=ident, meal_confidence=ident.confidence)
-

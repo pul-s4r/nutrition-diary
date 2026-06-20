@@ -11,6 +11,7 @@ from nutrition_diary.pipeline.clustering import (
     parse_taken_at,
 )
 from nutrition_diary.stages.base import Stage, StageContext, StageScope
+from nutrition_diary.stages.scope import photo_hashes_in_scope
 
 
 @dataclass
@@ -28,6 +29,8 @@ class ClusterStage(Stage):
             dinner_end=ctx.settings.dinner_end,
         )
 
+        scoped = set(photo_hashes_in_scope(ctx, scope))
+
         rows = ctx.db.execute(
             """
             SELECT m.photo_hash, m.taken_at
@@ -37,6 +40,9 @@ class ClusterStage(Stage):
 
         by_date_meal: dict[tuple[str, str], list[tuple[str, datetime]]] = {}
         for r in rows:
+            ph = str(r["photo_hash"])
+            if ph not in scoped:
+                continue
             taken_raw = r["taken_at"]
             if taken_raw is None:
                 continue
@@ -46,6 +52,8 @@ class ClusterStage(Stage):
             by_date_meal.setdefault((date, mt), []).append((str(r["photo_hash"]), dt))
 
         for (date, mt), pairs in by_date_meal.items():
+            if scope.since_date and date < scope.since_date:
+                continue
             photo_hashes = [p[0] for p in pairs]
             dts = [p[1] for p in pairs]
             earliest = min(dts)
@@ -58,6 +66,8 @@ class ClusterStage(Stage):
                 "earliest_taken_at": earliest.isoformat(timespec="seconds"),
                 "latest_taken_at": latest.isoformat(timespec="seconds"),
             }
+            if scope.cluster_id and cid != scope.cluster_id:
+                continue
             yield cid
 
     def run_one(self, ctx: StageContext, item_key: str) -> dict | None:
@@ -94,4 +104,3 @@ class ClusterStage(Stage):
             )
 
         return {"cluster_id": item_key, **cluster}
-
